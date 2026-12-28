@@ -11,7 +11,7 @@
   const TINTA = { R: 'r', U: 'a' }, CAIXA = { 1: ['tabua', ''], 3: ['chapa', 'b'], 4: ['chapa', 'm'], 6: ['kit', ''] };
   const DUR = { S: 1.5, M: 1.5, K: 1.2, R: 3.6, U: 3.6, B: 2.8, N: 3.4 }, AUTO = 'RUBN', ELET = 'SBNRUK';
   const AJ = {
-    vel: 5.3, raio: .3, corrida: 2.4, tCorrida: .16, esperaCorrida: .75, multa: 10, esteira: 1.9, janela: { 1: 36, 2: 25, 3: 20, 4: 17 }, mult: [1, 1, 1.25, 1.5, 2], turbo: 9,
+    ima: 1, vel: 5.3, raio: .3, corrida: 2.4, tCorrida: .16, esperaCorrida: .75, multa: 10, esteira: 1.9, janela: { 1: 36, 2: 25, 3: 20, 4: 17 }, mult: [1, 1, 1.25, 1.5, 2], turbo: 9,
     maxPed: { 1: 3, 2: 4, 3: 5, 4: 6 }, forca: { 1: .92, 2: 1.75, 3: 2.45, 4: 3.05 }, calma: { 1: 1.4, 2: 1.18, 3: 1.06, 4: 1 }
   };
   const QUEIMA = { 1: 13, 2: 11, 3: 9, 4: 7.5 };
@@ -105,11 +105,21 @@
     const v = Math.round(dados(g, p.f, p.m).pts * AJ.mult[g.combo] * (p.vip ? 2 : 1)); g.pontos += v; g.entregues++; if (g.aprendendo) { g.aprendendo = false; g.prox = 1.5; g.ev.push({ k: 'aprendeu' }); } if (g.serie % 5 === 0) { g.turbo = AJ.turbo; g.ev.push({ k: 'turbo' }); } if (!g.ped.length) pedir(g); g.ev.push({ k: 'entrega', v, c: g.serie, i: chave(i), n: s.n, vip: p.vip });
   }
 
+  // ---------- ajuda de mira: perto de uma bancada útil para o que a pessoa segura, o corpo tende a se alinhar ----------
+  function util(g, j, s) {   // 0 não serve agora, .5 serve, 1 é a certa
+    const h = j.item; if (h) { if (h.f === 'extintor') return s.fogo ? 1 : 0; if (s.fogo) return 0; if (s.c === 'D') return g.ped.some(o => atende(g, o, h)) ? 1 : 0; if ('CTXZ'.includes(s.c) || CAIXA[s.c]) return 0; return aceita(g, s, h) === true ? 1 : 0; }
+    if (s.fogo) return 0; if (s.c === 'Z') return g.escuro ? 1 : 0; if (CAIXA[s.c]) return .5; if (!s.itens.length || s.c === 'X') return 0; if (s.pronto) return 1; if (s.c === 'C') return .5; if (AUTO.includes(s.c)) return 0; return s.c === 'M' ? (vira(g, s.itens) ? 1 : 0) : semLuz(g, s) ? 0 : 1;
+  }
+  function ima(g, j, ix, iz, anda) {   // vaga em frente à bancada para onde vale a pena ir, ou null
+    let b = null, n = 9; for (const s of g.est) { if (Math.abs(s.x - j.x) > 2 || Math.abs(s.z - j.z) > 2) continue; const u = util(g, j, s); if (!u) continue; for (const [a, c] of VIZ) { const x = s.x + a, z = s.z + c; if (!livre(g, x, z)) continue; const dx = x - a * .14 - j.x, dz = z - c * .14 - j.z, d = Math.hypot(dx, dz); if (d > (anda ? 1.3 : .62)) continue; const sx = s.x - j.x, sz = s.z - j.z, l = Math.hypot(sx, sz) || 1, o = anda ? (sx * ix + sz * iz) / l / (Math.hypot(ix, iz) || 1) : (sx * j.dx + sz * j.dz) / l; if (o < (anda ? .62 : .2)) continue; const v = d + (1 - o) * .9 + (1 - u) * .5; if (v < n) { n = v; b = { s, a, c, dx, dz, d, u }; } } } return b;
+  }
+
   // ---------- movimento ----------
   function solidos(g, x, z) { const c = cel(g, x, z); if (livre(g, x, z)) return null; if (c === '~' && g.fase.balsa) { const a = g.bx - .5, b = g.bx + g.fase.balsa.l - .5; if (x + .5 <= a || x - .5 >= b) return [[x - .5, x + .5]]; const r = []; if (x - .5 < a) r.push([x - .5, a]); if (x + .5 > b) r.push([b, x + .5]); return r; } return [[x - .5, x + .5]]; }
   function mover(g, j, dt) {
     let { x: ix, z: iz } = j.ent; const m = Math.hypot(ix, iz); if (m > 1) { ix /= m; iz /= m; } const anda = m > .18, ve = AJ.vel * (g.turbo > 0 ? 1.25 : 1); if (anda) { const k = Math.hypot(ix, iz); j.dx = ix / k; j.dz = iz / k; }
     j.espera = Math.max(0, j.espera - dt); let vx = anda ? ix * ve : 0, vz = anda ? iz * ve : 0; if (j.corre > 0) { j.corre -= dt; vx = j.dx * AJ.vel * AJ.corrida; vz = j.dz * AJ.vel * AJ.corrida; }
+    if (!j.trab && j.corre <= 0 && !esteira(g, Math.round(j.x), Math.round(j.z))) { const i = ima(g, j, ix, iz, anda); if (i) { const lat = i.a ? i.dz : i.dx, k = i.u * AJ.ima; if (anda) { const v = Math.max(-1, Math.min(1, lat * 4)) * 2.1 * k * (1 - i.d / 1.9); if (i.a) vz += v; else vx += v; } else { j.dx += (-i.a - j.dx) * Math.min(1, dt * 9 * k); j.dz += (-i.c - j.dz) * Math.min(1, dt * 9 * k); const l = Math.hypot(j.dx, j.dz) || 1; j.dx /= l; j.dz /= l; if (i.d > .05) { const q = Math.min(1.5, i.d * 5) * k; vx = i.dx / i.d * q; vz = i.dz / i.d * q; } } } }
     const f = 1 - Math.exp(-dt * 24); j.vx += (vx - j.vx) * f; j.vz += (vz - j.vz) * f; if (j.trab) { if (m > .35 || j.corre > 0) j.trab = null; else j.vx = j.vz = 0; }
     const cx0 = Math.round(j.x), cz0 = Math.round(j.z), b = !j.trab && rumoBelt(g, cx0, cz0), bal = cel(g, cx0, cz0) === '~' && g.fase.balsa ? g.bv * g.fase.balsa.vel : 0; j.x += (j.vx + (b ? b[0] * AJ.esteira * .4 : 0) + bal) * dt; j.z += (j.vz + (b ? b[1] * AJ.esteira * .4 : 0)) * dt;
     for (const q of g.jog) if (q !== j) { const a = j.x - q.x, c = j.z - q.z, d = Math.hypot(a, c); if (d < .52 && d > 1e-4) { const k = (.52 - d) * .35; j.x += a / d * k + c / d * k * .5; j.z += c / d * k - a / d * k * .5; } }   // esbarrou: escorrega de lado, ninguém trava ninguém
@@ -119,7 +129,7 @@
     if (j.trab) { j.alvo = j.trab.s; j.chao = null; return; } let b = null, n = 9; const h = j.item;
     for (const s of g.est) {
       if (Math.abs(s.x - j.x) > 1.3 || Math.abs(s.z - j.z) > 1.3) continue; const px = Math.max(s.x - .5, Math.min(j.x, s.x + .5)), pz = Math.max(s.z - .5, Math.min(j.z, s.z + .5)), q = Math.hypot(px - j.x, pz - j.z); if (q > .72) continue; const cx = s.x - j.x, cz = s.z - j.z, o = (cx * j.dx + cz * j.dz) / (Math.hypot(cx, cz) || 1); if (o < .25) continue;
-      let v = q + (1 - o) * .8 + (s === j.alvo ? -.08 : 0); if (!h && s.c === 'C' && !s.itens.length) v += .7; if (!h && s.c === 'T') v += .6; if (h && aceita(g, s, h) !== true) v += .2; if (h && s.c === 'T') v += .3; if (v < n) { n = v; b = s; }
+      let v = q + (1 - o) * .8 + (s === j.alvo ? -.08 : 0); if (!h && s.c === 'C' && !s.itens.length) v += .7; if (!h && s.c === 'T') v += .6; if (h && aceita(g, s, h) !== true) v += .2; if (h && s.c === 'T') v += .3; v -= util(g, j, s) * .24; if (v < n) { n = v; b = s; }
     }
     j.chao = null; if (!h) for (const o of g.chao) { if (o.voo) continue; const x = o.x - j.x, z = o.z - j.z, q = Math.hypot(x, z); if (q > 1.1) continue; const v = q * .5 + (q > .3 ? (1 - (x * j.dx + z * j.dz) / q) * .4 : 0); if (v < Math.min(n, 1)) { n = v; b = null; j.chao = o; } } j.alvo = b && !h && 'CXT'.includes(b.c) && !b.itens.length ? null : b;
   }

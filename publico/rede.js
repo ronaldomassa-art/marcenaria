@@ -5,7 +5,7 @@
   const LETRAS = 'BCDFGHJKLMNPQRSTVWXZ23456789', alea = (n, l) => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => l[b % l.length]).join(''), chave = alea(24, 'abcdefghijklmnopqrstuvwxyz0123456789');
   let ws = null, eu = 'eu', cb = {}, sala = '', aberta = false, espera = 400, sujo = false, rel = 0, ultimo = 0, ouvi = 0, caiuEm = 0; const meu = {}, outros = new Map(), N = (v, a, b) => Math.max(a, Math.min(b, +v || 0));
   function limpo(p) {
-    const d = p.presence || {}, ps = [], vis = new Set(); for (const a of Array.isArray(d.p) ? d.p.slice(0, 4) : []) if (Array.isArray(a)) { const k = Math.floor(N(a[0], 0, 9)); if (!vis.has(k)) { vis.add(k); ps.push({ k, id: p.peer + '.' + k, quem: Math.floor(N(a[1], 0, 5)), dev: ['cel', 't1', 't2', 'g'].includes(a[2]) ? a[2] : 'cel' }); } }
+    const d = p.presence || {}, ps = [], vis = new Set(); for (const a of Array.isArray(d.p) ? d.p.slice(0, 4) : []) if (Array.isArray(a)) { const k = Math.floor(N(a[0], 0, 9)); if (!vis.has(k)) { vis.add(k); ps.push({ k, id: p.peer + '.' + k, quem: Math.floor(N(a[1], 0, 33)), dev: ['cel', 't1', 't2', 'g'].includes(a[2]) ? a[2] : 'cel' }); } }
     return { id: p.peer, eu: p.sameTab, ap: d.d === 'cel' ? 'cel' : 'pc', dentro: d.s === 1, ord: N(d.o, 0, 1e15), ps, i: Array.isArray(d.i) ? d.i.slice(0, 4).map(l => Array.isArray(l) ? l.slice(0, 9).map(v => N(v, -1e6, 1e6)) : []) : [], h: d.h && typeof d.h === 'object' ? d.h : null };
   }
   function mudou() { const l = [{ peer: eu, sameTab: true, presence: meu }]; for (const [peer, presence] of outros) l.push({ peer, presence }); cb.gente?.(l.map(limpo).sort((a, b) => a.ord - b.ord || (a.id < b.id ? -1 : 1))); }
@@ -23,5 +23,5 @@
   setInterval(() => { if (aberta && ws) { if (Date.now() - ouvi > 45000) ws.close(); else if (Date.now() - ouvi > 18000) try { ws.send('p'); } catch { } } }, 9000);
   setInterval(() => { if (!aberta && caiuEm && Date.now() - caiuEm > 5000 && outros.size) { outros.clear(); mudou(); } estado(); }, 1000);
   function estado(c) { const e = document.getElementById('rede'); if (!e) return; const t = c === 4001 ? 'Esta sala está cheia. Entre com outro código.' : sala && !aberta && c !== 4000 && (!caiuEm || Date.now() - caiuEm > 1200) && ws === null ? 'Sem conexão com a sala. Tentando de novo…' : ''; if (c === 4001) e.dataset.fixo = '1'; if (e.dataset.fixo && c !== 4001) return; e.hidden = !t; e.textContent = t; }
-  window.Rede = { iniciar(c) { cb = c; }, entrar(cod) { sala = cod; liga(); }, sorteia: () => alea(4, LETRAS), diz, get eu() { return eu; }, get sala() { return sala; }, get ligada() { return aberta; } };
+  window.Rede = { iniciar(c) { cb = c; }, entrar(cod) { sala = cod; liga(); }, sorteia: () => alea(4, LETRAS), diz, get eu() { return eu; }, web: true, get sala() { return sala; }, get ligada() { return aberta; } };
 })();
